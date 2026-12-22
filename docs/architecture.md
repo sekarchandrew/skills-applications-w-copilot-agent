@@ -28,22 +28,24 @@ OctoFit Tracker is a three-tier application for a school fitness program. The st
 
 ## Implementation decisions
 
-Record your plan here before editing code.
-
-- Presentation tier decision:
-- Logic tier decision:
-- Data tier decision:
-- Activity tracking approach:
-- Team management approach:
-- Leaderboard approach:
-- Workout suggestions approach:
+- Presentation tier decision: Keep route components responsible for presentation and request state, and use the shared `getJson` API client for `/api/*` calls. Use React Router for capability routes, Bootstrap for layout, and explicit loading, empty, and accessible error states.
+- Logic tier decision: Keep Express route handlers thin and put validation and MongoDB operations in the backend service layer. Convert expected client and reference errors into deliberate 4xx responses, and avoid exposing Mongoose cast errors or internal failures as 500 responses unless they are genuine server faults.
+- Data tier decision: Define Mongoose schemas for users, teams, activities, and workouts in `octofit-tracker/backend/src/models`, with required fields and appropriate defaults. Seed representative records for the API capabilities and preserve unrelated existing records when seeding repeatedly.
+- Activity tracking approach: Accept `userId`, `teamId`, `type`, and `minutes`; validate object IDs and verify both references exist before creating an activity. Store the referenced user/team IDs, the submitted type/minutes, calculated points, and `occurredAt`, with malformed or missing input returning 4xx responses.
+- Team management approach: Require `name` and `mascot`, default `members` to an empty array, and accept/return submitted member IDs. Reject teams without a name with 400; preserve team name and mascot in create/list responses.
+- Leaderboard approach: Aggregate each team's activity points, sort descending, and emit `{ teamName, totalPoints, rank }` entries with consecutive 1-based ranks.
+- Workout suggestions approach: Decode and match the requested email to a user, using that user's fitness goal or recent activity types to select workouts and an explanatory reason. Return a deliberate 4xx for unknown users and ensure the first suggestion matches the user's goal/activity pattern.
 
 ## Test plan
 
-Record the commands you run and what each failure means.
+Implement from the data tier upward: data contracts and seeding, API behavior, then presentation behavior. Run the smallest relevant test suite after each tier; run builds after the related implementation passes. MongoDB Memory Server provides isolated data for backend tests.
 
-- Data-tier command: `npm run test:data --prefix octofit-tracker/backend`
-- API command: `npm run test:api --prefix octofit-tracker/backend`
-- Frontend command: `npm test --prefix octofit-tracker/frontend`
-- Backend build command: `npm run build --prefix octofit-tracker/backend`
-- Frontend build command: `npm run build --prefix octofit-tracker/frontend`
+| Check | Command | Meaning of failure |
+| --- | --- | --- |
+| Data tier | `npm run test:data --prefix octofit-tracker/backend` | Mongoose validation/default/relationship contracts or idempotent seed behavior do not satisfy the data contract. |
+| API/logic tier | `npm run test:api --prefix octofit-tracker/backend` | Express routes/services, validation, reference checks, aggregation, or workout matching do not satisfy the API contract. |
+| Presentation tier | `npm test --prefix octofit-tracker/frontend` | Route components/API calls or accessible loading, empty, data, and error states do not satisfy the frontend contract. |
+| Backend build | `npm run build --prefix octofit-tracker/backend` | Backend TypeScript or project compilation fails; fix type/build errors after contract tests pass. |
+| Frontend build | `npm run build --prefix octofit-tracker/frontend` | Frontend TypeScript or Vite compilation/bundling fails; fix build errors after presentation tests pass. |
+
+The focused backend suites should pass before advancing tiers. After the implementation changes, rerun all five checks so data/API behavior and both builds remain compatible. A 501 or route-placeholder failure usually indicates incomplete logic, while validation assertion failures identify missing or incorrect Mongoose contracts.
